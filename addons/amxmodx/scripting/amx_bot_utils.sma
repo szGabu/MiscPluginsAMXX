@@ -6,7 +6,7 @@
 #tryinclude <round_sys>
 
 #define PLUGIN_NAME 		"Bot Utils"
-#define PLUGIN_VERSION 		"1.0.0"
+#define PLUGIN_VERSION 		"1.0.1"
 #define PLUGIN_AUTHOR 		"szGabu"
 
 //probably need to add localized strings for CS
@@ -28,11 +28,12 @@ new g_cvarBotUseRcBot;
 new g_cvarIgnoreSpectators;
 new g_cvarBotQuotaDetect;
 new g_cvarBotAddCmd;
+new g_cvarBotRemoveCmd;
 
 new g_iServerBotQuotaValue, g_iServerBotQuotaDetect; 
 new bool:g_bEnableVote, bool:g_bVoteApplyImmediately;
 new bool:g_bUsingRcbot, bool:g_bIgnoreSpectators, bool:g_bBotQuotaAlways; // non-CS
-new g_szBotPrefix[32], g_szBotCommand[512]; // non-CS
+new g_szBotPrefix[32], g_szAddBotCommand[512], g_szBotRemoveCommand[512]; // non-CS
 new g_bFirstSpawn[MAX_PLAYERS+1] = { true, ... };
 new g_szLastBotNameBuffer[MAX_NAME_LENGTH]; // non-CS
 new bool:g_bBotsEnabled = true;
@@ -64,14 +65,15 @@ public plugin_init()
 		g_cvarIgnoreSpectators = create_cvar("amx_bot_quota_ignore_spectators", "1", FCVAR_NONE, "Whether to ignore spectators when calculating bot quota.", true, 0.0, true, 1.0);
 		g_cvarBotQuotaDetect = create_cvar("amx_bot_quota_mode", "1", FCVAR_NONE, "Method to detect bot quota changes.\n\n0. timer\n1. events", true, 0.0, true, 1.0);
 		g_cvarBotAddCmd = create_cvar("amx_bot_quota_addbot_cmd", "jk_botti addbot", FCVAR_NONE, "Command to add bots.");
+		g_cvarBotRemoveCmd = create_cvar("amx_bot_quota_removebot_cmd", "", FCVAR_NONE, "Command to remove bots. If empty, will use 'kick' command instead.");
 
 		bind_pcvar_num(g_cvarBotQuotaAlways, g_bBotQuotaAlways);
 		bind_pcvar_string(g_cvarBotPrefix, g_szBotPrefix, charsmax(g_szBotPrefix));
 		bind_pcvar_num(g_cvarBotUseRcBot, g_bUsingRcbot);
 		bind_pcvar_num(g_cvarIgnoreSpectators, g_bIgnoreSpectators);
 		bind_pcvar_num(g_cvarBotQuotaDetect, g_iServerBotQuotaDetect); 
-		bind_pcvar_string(g_cvarBotAddCmd, g_szBotCommand, charsmax(g_szBotCommand));
-
+		bind_pcvar_string(g_cvarBotAddCmd, g_szAddBotCommand, charsmax(g_szAddBotCommand));
+		bind_pcvar_string(g_cvarBotRemoveCmd, g_szBotRemoveCommand, charsmax(g_szBotRemoveCommand));
 		register_clcmd("spectate", "Command_Spectate");
 	}
 	else
@@ -405,7 +407,10 @@ public FrameNext_BotCheckName(iClient)
 				//check first if there's a bot with that name
 				if(find_player_ex(FindPlayer_MatchName, szNewName))
 				{
-					server_cmd("kick #%d", get_user_userid(iClient));
+					if(strlen(g_szBotRemoveCommand) > 0)
+						server_cmd("%s ^"%n^"", g_szBotRemoveCommand, iClient);
+					else
+						server_cmd("kick #%d", get_user_userid(iClient));
 					if(!cstrike_running())
 						AddBots(1);
 					return;
@@ -415,7 +420,12 @@ public FrameNext_BotCheckName(iClient)
 			}
 		}
 		else if(containi(szName, "(1)") == 0)
-        	server_cmd("kick #%d", get_user_userid(iClient));
+		{
+			if(strlen(g_szBotRemoveCommand) > 0)
+				server_cmd("%s ^"%n^"", g_szBotRemoveCommand, iClient);
+			else
+        		server_cmd("kick #%d", get_user_userid(iClient));
+		}
 	}
 }
 
@@ -646,7 +656,12 @@ stock KickAllBots()
     for (new iClient = 1; iClient <= MaxClients; iClient++)
 	{
         if (is_user_connected(iClient) && is_user_bot(iClient))
-			server_cmd("kick #%d", get_user_userid(iClient));
+		{
+			if(strlen(g_szBotRemoveCommand) > 0)
+				server_cmd("%s ^"%n^"", g_szBotRemoveCommand, iClient);
+			else
+				server_cmd("kick #%d", get_user_userid(iClient));
+		}
     }
 }
 
@@ -656,7 +671,7 @@ stock AddBots(iBotsToAdd)
     for (new i = 0; i < iBotsToAdd; i++)
 	{
 		new szConCmd[512];
-		copy(szConCmd, charsmax(szConCmd), g_szBotCommand);
+		copy(szConCmd, charsmax(szConCmd), g_szAddBotCommand);
 		replace_string(szConCmd, charsmax(szConCmd), "$QUOT$", "^"");
 		server_cmd(szConCmd);
     }
@@ -670,7 +685,12 @@ stock RemoveBots(iBotsToRemove)
 		{
 			if (is_user_connected(iClient) && is_user_bot(iClient))
 			{
-				server_cmd("kick #%d", get_user_userid(iClient));
+				if(strlen(g_szBotRemoveCommand) > 0)
+				{
+					server_cmd("%s ^"%n^"", g_szBotRemoveCommand, iClient);
+				}
+				else
+					server_cmd("kick #%d", get_user_userid(iClient));
 				iBotsToRemove--;
 			}
 		}
